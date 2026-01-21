@@ -1,0 +1,471 @@
+//this code is no longer functionally active at the org it was used for
+// it is here as an example of the progress of my coding journey
+// and for reference and use in later projects
+// last updated: 12/9/2025
+// archived: 1/21/2026
+
+/* -----! SCRIPT BLOCK 1 !------- */
+/* -----! Compare Agent Data to Request Data !------- */
+    let requestsTable = base.getTable("Requests");
+    let agentsTable = base.getTable("Agents");
+    let inputConfig = input.config();
+    let linkedRecordID = inputConfig.linkedRecordID.toString();
+    let requestRecordID = inputConfig.requestRecordID.toString();
+    let requestNotes = inputConfig.requestNotes;
+    let contractingLead;
+    const date = new Date();
+    let newNotes = `${date.getMonth() + 1}/${date.getDate()}/${date.getFullYear()} (automation) - Agent data imported from Requests Table \n Check data for changes: \n`
+    requestNotes =  requestNotes + newNotes;
+    let agentsQuery = await agentsTable.selectRecordsAsync({fields: [
+        "Name",
+        "Nickname",
+        "NPN",
+        "Email [main]",
+        "Mobile Phone",
+        "Date of Birth",
+        "Agency / Business Name",
+        "Resident License",
+        "Resident License #",
+        "Took AHIP (At Start with Spark)",
+        "Language Preference",
+        "Preferred pronouns",
+        "Home - Street",
+        "Home - City",
+        "Home - State",
+        "Home - Zip",
+        "Spark Contracting Lead",
+        "Contract Attachments",
+        "SMS Consent"
+    ]});
+    let agentRecord = agentsQuery.getRecord(linkedRecordID);
+    if (inputConfig.churnedAgent) {
+        requestNotes = requestNotes + 'AGENT IS CHURNED FROM PREV UPLINE AND NEEDS UPDATED UPLINE.'
+    }
+    if ( !agentRecord.getCellValue("Spark Contracting Lead") ) {
+        contractingLead = ""
+    } else {
+        contractingLead = "Assign to: " + agentRecord.getCellValue("Spark Contracting Lead").email
+    }
+    
+    let requestsQuery = await requestsTable.selectRecordsAsync({fields: [
+        "NPN",
+        "Name",
+        "Nickname",
+        "Email",
+        "phone",
+        "DoB",
+        "Street",
+        "City",
+        "State",
+        "Zip",
+        "Business_Name",
+        "res_state",
+        "license_number",
+        "completed_ahip",
+        "Preferred Language",
+        "Preferred pronouns",
+        "SMS Consent"
+        ],});
+    let requestRecord = requestsQuery.getRecord(requestRecordID);
+    async function processFields(agentField, requestField) {
+        if (agentRecord.getCellValue(agentField) !== null && agentRecord.getCellValue(agentField) !== "") {
+                if ( agentRecord.getCellValue(agentField) !== requestField ) {
+                requestNotes = requestNotes + `Agent ${agentField} is ` + agentRecord.getCellValue(agentField) + ` and Request ${agentField} is ` + requestField + '\n';
+                } 
+            } else { 
+                await agentsTable.updateRecordAsync(linkedRecordID, {
+            [agentField]: requestField, })
+            }
+    }
+    
+    if (inputConfig.imageLinks) {
+    let imageArray = inputConfig.imageLinks.split(',').filter(url => url !== '');
+    console.log(imageArray) }
+    
+    // Assign LOA contract level to Veterans Healthcare
+    if (inputConfig.requestUpline == "Veterans Healthcare LLC") {
+    await requestsTable.updateRecordAsync(inputConfig.requestRecordID, {
+        "contract_level": "Licensed Only Agent (commissions assigned to an upline)",
+    })
+    }
+    
+    if (agentRecord.getCellValue("NPN") !== inputConfig.requestNPN) {
+        console.log("Uh oh spaghetti-o's pardner, you can't be putting data where it don't belong!")
+    } else {
+        processFields("Name", inputConfig.requestName);
+        processFields("Nickname", inputConfig.requestNickname);
+        processFields("Email [main]", inputConfig.requestEmail);
+        processFields("Mobile Phone", inputConfig.requestPhone);
+        processFields("Date of Birth", inputConfig.requestDoB);
+        processFields("SMS Consent", inputConfig.smsConsent);
+        processFields("Home - Street", inputConfig.requestStreetAddress);
+        processFields("Home - City", inputConfig.requestCityAddress);
+        processFields("Home - Zip", inputConfig.requestZipAddress);
+        processFields("Resident License #", inputConfig.requestLicenseNumber);
+        if (inputConfig.requestStateAddress !== null) {
+            if ( agentRecord.getCellValueAsString("Home - State") !== inputConfig.requestStateAddress ) {
+            requestNotes = requestNotes + 'Agent Profile Home - State Address is ' + agentRecord.getCellValueAsString("Home - State") + ' and Request Home - State Address is ' + inputConfig.requestStateAddress + '\n';
+            }
+        } 
+        if (agentRecord.getCellValue("Agency / Business Name") !== null) {
+            if ( agentRecord.getCellValueAsString("Agency / Business Name") !== inputConfig.requestBusinessName ) {
+            requestNotes = requestNotes + 'Agents Business Name is ' + agentRecord.getCellValue("Agency / Business Name") + ' and Request Business Name is ' + inputConfig.requestBusinessName + '\n';
+            }
+        } 
+        if (agentRecord.getCellValue("Took AHIP (At Start with Spark)") !== null) {
+            if ( agentRecord.getCellValueAsString("Took AHIP (At Start with Spark)") !== inputConfig.requestAHIP ) {
+            requestNotes = requestNotes + 'Agent AHIP Status is ' + agentRecord.getCellValueAsString("Took AHIP (At Start with Spark)") + ' and Request AHIP Status is ' + inputConfig.requestAHIP + '\n';
+            }
+        } else { 
+            await agentsTable.updateRecordAsync(linkedRecordID, {
+        "Took AHIP (At Start with Spark)": {name: inputConfig.requestAHIP} })
+        }
+        if (agentRecord.getCellValue("Language Preference") !== null) {
+            if ( agentRecord.getCellValueAsString("Language Preference") !== inputConfig.requestLanguage.toString() ) {
+            requestNotes = requestNotes + 'Agent Language Preference is ' + agentRecord.getCellValueAsString("Language Preference") + ' and Request Language Preference is ' + inputConfig.requestLanguage + '\n';
+            } else {  
+            await agentsTable.updateRecordAsync(linkedRecordID, {
+        "Language Preference": [{name: inputConfig.requestLanguage.toString() }], })
+        }
+        }
+        if (agentRecord.getCellValue("Preferred pronouns") !== null) {
+            if ( agentRecord.getCellValueAsString("Preferred pronouns") !== inputConfig.requestPronouns.toString() ) {
+            requestNotes = requestNotes + 'Agent Preferred pronouns is ' + agentRecord.getCellValueAsString("Preferred pronouns") + ' and Request Preferred pronouns is ' + inputConfig.requestPronouns + '\n';
+            }
+        } else if (inputConfig.requestPronouns !== null) {
+        //    await agentsTable.updateRecordAsync(linkedRecordID, {
+        //"Preferred pronouns": [{name: inputConfig.requestPronouns.toString() }], })
+        }
+        await requestsTable.updateRecordAsync(requestRecordID, {
+        "Request Notes": requestNotes
+        })
+    } 
+    
+    let dueDate = new Date(new Date(inputConfig.createdDate).getTime() + 86400000).toUTCString()
+    
+    output.set("dueDate", dueDate)
+    output.set("contractingLead", contractingLead)
+    output.set("linkedRecordID", linkedRecordID)
+    output.set("agentRecordContractAttachments", agentRecord.getCellValue("Contract Attachments"))
+
+
+
+/* -----! SCRIPT BLOCK 2 !------- */
+/* -----! Attempt at passing functions between script blocks !------- */
+    // stringify function to create new contract records
+    let newContractsFunction = JSON.stringify(
+    `
+    console.log("step 1");
+        if (requestRecord.getCellValue(carrierValue) === "Transferring" || requestRecord.getCellValue(carrierValue) === "New contract") {
+            console.log("step 2");
+            let contractType = ""
+            if (requestRecord.getCellValue(carrierValue) === "New contract") {
+                console.log("step 3");
+                contractType = "New contract";
+            } else if (requestRecord.getCellValue(carrierValue) === "Transferring") {
+                contractType = "Transfer, no release";
+                console.log("step 4");
+            } else {
+                contractType = "Unknown";
+            }
+            console.log("step 5");
+            if (agentRecord.getCellValueAsString("All Carriers").indexOf(carrierValue) === -1) {
+                console.log("step 6");
+                if (carrierValue == 'Anthem') {newNotes = 'Requested States: ' + inputConfig.anthemStates + '\n' + newNotes}
+                contractsTable.createRecordAsync({
+                    "Carrier": [{"id": carrierID}],
+                    "Agent Name": [{"id": linkedRecordID}],
+                    "Contract Type": {"name": contractType},
+                    'Notes': newNotes
+                });
+                // carrierArray = carrierArray.push(carrierValue)
+                // let carrierNameAndStatus = new Array(carrierValue, requestRecord.getCellValue(carrierValue))
+                // carrierStatusArray = carrierStatusArray.push(carrierNameAndStatus)
+            }
+        }
+    `)
+    
+    // get all carrier records Name + Record IDs
+    let carrierTable = base.getTable("Carriers");
+    let carriersQuery = await carrierTable.selectRecordsAsync({fields: [ "Carrier Name", "Record ID" ] });
+    // map carrier records into subarrays
+    let carriersArrayComplete = carriersQuery.records.map(item => [item.id, item.name]);
+    
+    // split the all carrier array into 3 equal sub-arrays
+    
+    // figure out what splitting the sub array into 3 equal parts with equal
+    let carriersArrayPartsLength = Math.ceil(carriersArrayComplete.length / 3)
+    // slice the complete array into 3 sub arrays
+    let carrierArraySplit1 = JSON.stringify(carriersArrayComplete.slice(0, carriersArrayPartsLength));
+    let carrierArraySplit2 = JSON.stringify(carriersArrayComplete.slice(carriersArrayPartsLength, carriersArrayPartsLength * 2));
+    let carrierArraySplit3 = JSON.stringify(carriersArrayComplete.slice(carriersArrayPartsLength * 2));
+    
+    const date = new Date();
+    let newNote = `${date.getMonth() + 1}/${date.getDate()}/${date.getFullYear()} (automation) - Contract record created from a Contracting Request (Anvil) Submission`;
+    let stringNewNotes = JSON.stringify(newNote);
+    
+    output.set("newContractsFunction", newContractsFunction)
+    output.set("carrierArray1",carrierArraySplit1)
+    output.set("carrierArray2",carrierArraySplit2)
+    output.set("carrierArray3",carrierArraySplit3)
+    output.set("newNotes",stringNewNotes)
+
+
+/* -----! SCRIPT BLOCK 3 !------- */
+/* -----! Create contract records (Carriers A-B) !------- */
+    // Pull in input variables
+    let inputConfig = input.config();
+    
+    // Set record ID string variables
+    let linkedRecordID = inputConfig.linkedRecordID.toString();
+    let requestRecordID = inputConfig.requestRecordID.toString();
+    
+    // Set notes variable for new contracts, create array of carriers and IDs, pull contracts table
+    const date = new Date();
+    let newNotes = `${date.getMonth() + 1}/${date.getDate()}/${date.getFullYear()} (automation) - Contract record created from a Contracting Request (Anvil) Submission`;
+    
+    let carrierArrayLog = [
+        ["recrqTx4D6dTqZ1d7", "Aetna"],
+        ["recXRsQ5UfOlUgSKp", "Aflac"],
+        ["rec5ONOEbTx9awLFq", "Aetna Supplemental"],
+        ["recvgBHU8hY3X4hs6", "Alignment"],
+        ["recjh68IFMaStbSyQ", "Americo"],
+        ["recik1GarnjmWZaNf", "Anthem"],
+        ["recuB7w7j9Otaa3fu", "Astiva Health"],
+        ["recM0PbIS0jePFKxn", "Atlantic Coast Life"],
+        ["recwkCAZF0T8UqjMA", "Banker's Fidelity (BFAC & BFIC)"],
+        ["recGGe8zxrnacRV6i", "Banner"],
+        ["recqyMi3u2fpgmokg", "BCBS AZ"],
+        ["reckwbdCGR5u011ZV", "BCBS IL"],
+        ["rec3yqvYk794ZtIyb", "BCBS MI"],
+        ["recQz2ntE4VpKclHu", "BCBS MT"],
+        ["recXGeK6Qc2ZJrJzD", "BCBS NC"],
+        ["recTmwyeIlCzBMqeb", "BCBS NM"],
+        ["recGCm5AxwRTrSET7", "BCBS OK"],
+        ["recPEreGPGcEwHeGn", "BCBS SC"],
+        ["recF8k2fyod2dcpd5", "BCBS TN"],
+        ["recQyJytj9Zn1ktKy", "BCBS TX"],
+        ["recIFNDkRI3yReJ6D", "Blue Shield of CA"],
+        ["rec88ubY8xH6ZdyiB", "Bright / Brand New Day / Central Health"],
+    ];
+    
+    let contractsTable = base.getTable("Contracts");
+    
+    
+    // Pull requests created today from locked view, filter down to request just created
+    let requestTable = base.getTable("Requests")
+    let requestRecord = await requestTable.selectRecordAsync(requestRecordID);
+    
+    // Get agent record
+    let agentsTable = base.getTable("Agents");
+    let agentRecord = await agentsTable.selectRecordAsync(linkedRecordID);
+    
+    function newContracts(carrierID, carrierValue) {
+        if (requestRecord.getCellValue(carrierValue) === "Transferring" || requestRecord.getCellValue(carrierValue) === "New contract") {
+            let contractType = "";
+            if (requestRecord.getCellValue(carrierValue) === "New contract") {
+                contractType = "New contract";
+            } else if (requestRecord.getCellValue(carrierValue) === "Transferring") {
+                contractType = "Transfer, no release";
+            } else {
+                contractType = "Unknown";
+            }
+            if (agentRecord.getCellValueAsString("All Carriers").indexOf(carrierValue) === -1) {
+                if (carrierValue == 'Anthem') {newNotes = 'Requested States: ' + inputConfig.anthemStates + `\n` + newNotes}
+                contractsTable.createRecordAsync({
+                    "Carrier": [{"id": carrierID}],
+                    "Agent Name": [{"id": linkedRecordID}],
+                    "Contract Type": {"name": contractType},
+                    'Notes': newNotes
+                });
+            }
+        }
+    }
+    
+    // CYA on NPN match from Request record and Agent record
+    if (agentRecord.getCellValue("NPN") !== inputConfig.requestNPN) {
+        console.log("No matching upline, no soup for you. Or contracts.");
+    } else {
+        // run function for each carrier in carrierArrayLog
+        for (let record of carrierArrayLog) {
+            let carrierID = record[0];
+            let carrierValue = record[1];
+            // console.log(carrierID, carrierValue);
+            newContracts(carrierID, carrierValue);
+        }
+    }
+
+
+/* -----! SCRIPT BLOCK 4 !------- */
+/* -----! Create contract records (Carriers C-J) !------- */
+    // Pull in input variables
+    let inputConfig = input.config();
+    
+    // Set record ID string variables
+    let linkedRecordID = inputConfig.linkedRecordID.toString();
+    let requestRecordID = inputConfig.requestRecordID.toString();
+    
+    // Set notes variable for new contracts, create array of carriers and IDs, pull contracts table
+    const date = new Date();
+    let newNotes = `${date.getMonth() + 1}/${date.getDate()}/${date.getFullYear()} (automation) - Contract record created from a Contracting Request (Anvil) Submission`;
+    
+    let carrierArrayLog = [
+        ["recskEFrYG0AMNpju", "Capitol Life"],
+        ["recnTNaZQv2dgnRNY", "Careington Dental"],
+        ["recrlXFYvIVM9OoSS", "CareSource"],
+        ["recYL0xWoyyJgvpOs", "Cigna HealthSpring"],
+        ["recl2wRK5wOOkeiMj", "Cigna Supplemental"],
+        ["rec55mVFhl5wcVboy", "Clever Care"],
+        ["recqTeBuydjiMrwI7", "Clover"],
+        ["recOZtLaD4NF9rI8G", "Community Health Choice"],
+        ["reczvhQE7ju2aRnnP", "Devoted Health"],
+        ["recCKpUrliSldPQ1T", "Doctors Healthcare"],
+        ["rec8Grjd17rEYIxZ3", "El Paso Health"],
+        ["rec0qlnXwOgQY3DMe", "Emblem Health"],
+        ["recgDFATvwMXxzTaN", "Essence Healthcare"],
+        ["recqdlyWmm1A6iUu4", "Eternal Health"],
+        ["reclPT9I79oHzi3Zt", "F&G"],
+        ["rec6QgBTlS7StUP6P", "Florida Blue"],
+        ["reczPgVHuqxciPSWO", "Foresters Financial"],
+        ["recV9zo7Gkjzbl8HR", "Freedom"],
+        ["rec1gmj9fH2PslTzy", "Gerber Life"],
+        ["recahte9Z84IpVO4H", "Gold Kidney"],
+        ["rec9Zt1ZmC2izM7bn", "GTL"],
+        ["recrdo6oCoyKEGfbh", "HAP"],
+        ["recjdhTtrHIpqYi3k", "HealthSun"],
+        ["recGG88z8nyENeSsp","Heartland National Life"],
+        ["rec2JnVJqLMLGy4KD", "Highmark"],
+        ["recyGbsVvBhfHOVxB", "Humana"],
+        ["recBga7U0Qf0pqxcC", "Imperial"],
+    ];
+    
+    let contractsTable = base.getTable("Contracts");
+    
+    
+    // Pull requests created today from locked view, filter down to request just created
+    let requestTable = base.getTable("Requests")
+    let requestRecord = await requestTable.selectRecordAsync(requestRecordID);
+    
+    // Get agent record
+    let agentsTable = base.getTable("Agents");
+    let agentRecord = await agentsTable.selectRecordAsync(linkedRecordID);
+    
+    function newContracts(carrierID, carrierValue) {
+        if (requestRecord.getCellValue(carrierValue) === "Transferring" || requestRecord.getCellValue(carrierValue) === "New contract") {
+            let contractType = "";
+            if (requestRecord.getCellValue(carrierValue) === "New contract") {
+                contractType = "New contract";
+            } else if (requestRecord.getCellValue(carrierValue) === "Transferring") {
+                contractType = "Transfer, no release";
+            } else {
+                contractType = "Unknown";
+            }
+            if (agentRecord.getCellValueAsString("All Carriers").indexOf(carrierValue) === -1) {
+                if (carrierValue == 'Anthem') {newNotes = 'Requested States: ' + inputConfig.anthemStates + `\n` + newNotes}
+                contractsTable.createRecordAsync({
+                    "Carrier": [{"id": carrierID}],
+                    "Agent Name": [{"id": linkedRecordID}],
+                    "Contract Type": {"name": contractType},
+                    'Notes': newNotes
+                });
+            }
+        }
+    }
+    console.log(agentRecord.getCellValue("NPN"))
+    console.log(inputConfig.requestNPN)
+    if (agentRecord.getCellValue("NPN") !== inputConfig.requestNPN) {
+        console.log("No matching upline, no soup for you. Or contracts.");
+    } else {
+        for (let record of carrierArrayLog) {
+            let carrierID = record[0];
+            let carrierValue = record[1];
+            newContracts(carrierID, carrierValue);
+        }
+    }
+
+/* -----! SCRIPT BLOCK 5 !------- */
+/* -----! Create contract records (Carriers K-Z) !------- */
+    // Pull in input variables
+    let inputConfig = input.config();
+    
+    // Set record ID string variables
+    let linkedRecordID = inputConfig.linkedRecordID.toString();
+    let requestRecordID = inputConfig.requestRecordID.toString();
+    
+    // Set notes variable for new contracts, create array of carriers and IDs, pull contracts table
+    const date = new Date();
+    let newNotes = `${date.getMonth() + 1}/${date.getDate()}/${date.getFullYear()} (automation) - Contract record created from a Contracting Request (Anvil) Submission`;
+    
+    let carrierArrayLog = [
+        ["recBga7U0Qf0pqxcC", "Imperial"],
+        ["recoc9kYZY6Cjw4yu", "Kelsey Seybold"],
+        ["recJydE9wGTZhoemm", "Medico"],
+        ["recwfCwio59tU0UlO", "Memorial Hermann"],
+        ["recu9CXvlnWFhaRzc", "Molina"],
+        ["recFKS4Xh3FeW3kHd", "Mutual of Omaha Supplemental & PDP"],
+        ["recmtKqTY5pBrxaiO", "NCD"],
+        ["recvTNZIX2HaZMVa5", "National General"],
+        ["recGiqzW26tESXyHp", "Oceanview"],
+        ["recFauLjbxNpMguKC", "Physicians Mutual"],
+        ["recx5JZsMxsYto6nX", "Priority Health"],
+        ["rec2yKf3WmsLiLCZG", "Prominence Health Plan"],
+        ["recib6cnnaKoeYI3K", "Scan"],
+        ["recwa37FU95mGapWu", "Select Health"],
+        ["recPvaTKYMz1E7D2h", "Shared Health"],
+        ["rechoA8LBNKrhX6CQ", "Solis"],
+        ["recSXKF0oY6GL86ad","Sonder"],
+        ["recJmud2nEVvBDE7O", "Globe Life / United American Supplemental"],
+        ["recoj7BGt34zicczi", "UnitedHealthcare"],
+        ["recGZONN7bx1nxVZD","UHOne"],
+        ["rec7zgHJSnqGlmZB6", "Verda Health Plan"],
+        ["recamicB4LEUHakMg", "Wellcare"],
+        ["recZssVtnpKTMfwON", "WPS"],
+        ["recWbwomxCMU13dM7", "Zing Health"]
+    ];
+    
+    let contractsTable = base.getTable("Contracts");
+    
+    
+    // Pull requests created today from locked view, filter down to request just created
+    let requestTable = base.getTable("Requests")
+    let requestRecord = await requestTable.selectRecordAsync(requestRecordID);
+    
+    // Get agent record
+    let agentsTable = base.getTable("Agents");
+    let agentRecord = await agentsTable.selectRecordAsync(linkedRecordID);
+    
+    function newContracts(carrierID, carrierValue) {
+        if (requestRecord.getCellValue(carrierValue) === "Transferring" || requestRecord.getCellValue(carrierValue) === "New contract") {
+            let contractType = "";
+            if (requestRecord.getCellValue(carrierValue) === "New contract") {
+                contractType = "New contract";
+            } else if (requestRecord.getCellValue(carrierValue) === "Transferring") {
+                contractType = "Transfer, no release";
+            } else {
+                contractType = "Unknown";
+            }
+            if (agentRecord.getCellValueAsString("All Carriers").indexOf(carrierValue) === -1) {
+                contractsTable.createRecordAsync({
+                    "Carrier": [{"id": carrierID}],
+                    "Agent Name": [{"id": linkedRecordID}],
+                    //"Contract Type": {"name": contractType},
+                    'Notes': newNotes
+                });
+            }
+        }
+    }
+    console.log(agentRecord.getCellValue("NPN"))
+    console.log(inputConfig.requestNPN)
+    if (agentRecord.getCellValue("NPN") !== inputConfig.requestNPN) {
+        console.log("No matching upline, no soup for you. Or contracts.");
+    } else {
+        for (let record of carrierArrayLog) {
+            let carrierID = record[0];
+            let carrierValue = record[1];
+            newContracts(carrierID, carrierValue);
+        }
+    }
+
+
+/* -----! SCRIPT BLOCK 6 !------- */
+/* -----! Create contract records (Carriers A-B) !------- */
