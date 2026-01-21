@@ -1,0 +1,351 @@
+//this code is no longer functionally active at the org it was used for
+// it is here as an example of the progress of my coding journey
+// and for reference and use in later projects
+// last updated: 12/9/2025
+// archived: 1/21/2026
+
+/* -----! SCRIPT BLOCK 1 !------- */
+/* -----! Handle exceptions and standardize data !------- */
+    let inputConfig = input.config();
+    let bizName = ''
+    
+    if (inputConfig.upline == "Company Name LLC") {
+        let table = base.getTable("Requests");
+    await table.updateRecordAsync(inputConfig.recordID, {
+        "contract_level": "Licensed Only Agent (commissions assigned to an upline)",
+    })
+    }
+    
+    function titleCase(str) {
+        str = str.toLowerCase().split(' ');
+        for (let i = 0; i < str.length; i++) {
+            str[i] = str[i].charAt(0).toUpperCase() + str[i].slice(1);
+        }
+        return str.join(' ');
+    }
+    
+    if (inputConfig.businessName) {
+        bizName = inputConfig.businessName.replace(/,/g, " ");
+    }
+    
+    const date = new Date();
+    let newNotes = `${date.getMonth() + 1}/${date.getDate()}/${date.getFullYear()} 
+    (automation) - Agent imported from Contracting Form Submission`
+    
+    let dueDate = new Date(new Date(inputConfig.createdDate).getTime() + 86400000).toUTCString()
+    
+    output.set("dueDate", dueDate)
+    output.set("newNotes", newNotes)
+    output.set("agentNameLower", titleCase(inputConfig.agentNameLower))
+    output.set("businessNameNoComma", bizName)
+
+/* -----! SCRIPT BLOCK 2 !------- */
+/* -----! Create contract records (Carriers A-B !------- */
+    // Pull in input variables
+    let inputConfig = input.config();
+    
+    // Set record ID string variables
+    let linkedRecordID = inputConfig.linkedRecordID.toString();
+    let requestRecordID = inputConfig.requestRecordID.toString();
+    
+    // Set notes variable for new contracts, create array of carriers and IDs, pull contracts table
+    const date = new Date();
+    let newNotes = `${date.getMonth() + 1}/${date.getDate()}/${date.getFullYear()} (automation) - Contract record created from a Contracting Request (Anvil) Submission`;
+    
+    let carrierArrayLog = [
+        ["recrqTx4D6dTqZ1d7", "Aetna"],
+        ["recXRsQ5UfOlUgSKp", "Aflac"],
+        ["rec5ONOEbTx9awLFq", "Aetna Supplemental"],
+        ["recvgBHU8hY3X4hs6", "Alignment"],
+        ["recjh68IFMaStbSyQ", "Americo"],
+        ["recik1GarnjmWZaNf", "Anthem"],
+        ["recuB7w7j9Otaa3fu", "Astiva Health"],
+        ["recM0PbIS0jePFKxn", "Atlantic Coast Life"],
+        ["recwkCAZF0T8UqjMA", "Banker's Fidelity (BFAC & BFIC)"],
+        ["recGGe8zxrnacRV6i", "Banner"],
+        ["recqyMi3u2fpgmokg", "BCBS AZ"],
+        ["reckwbdCGR5u011ZV", "BCBS IL"],
+        ["rec3yqvYk794ZtIyb", "BCBS MI"],
+        ["recQz2ntE4VpKclHu", "BCBS MT"],
+        ["recXGeK6Qc2ZJrJzD", "BCBS NC"],
+        ["recTmwyeIlCzBMqeb", "BCBS NM"],
+        ["recGCm5AxwRTrSET7", "BCBS OK"],
+        ["recPEreGPGcEwHeGn", "BCBS SC"],
+        ["recF8k2fyod2dcpd5", "BCBS TN"],
+        ["recQyJytj9Zn1ktKy", "BCBS TX"],
+        ["recIFNDkRI3yReJ6D", "Blue Shield of CA"],
+        ["rec88ubY8xH6ZdyiB", "Bright / Brand New Day / Central Health"],
+    ];
+    
+    let contractsTable = base.getTable("Contracts");
+    
+    
+    // Pull requests created today from locked view, filter down to request just created
+    let requestTable = base.getTable("Requests")
+    let requestRecord = await requestTable.selectRecordAsync(requestRecordID);
+    
+    // Get agent record
+    let agentsTable = base.getTable("Agents");
+    let agentRecord = await agentsTable.selectRecordAsync(linkedRecordID);
+    
+    function newContracts(carrierID, carrierValue) {
+        if (requestRecord.getCellValue(carrierValue) === "Transferring" || requestRecord.getCellValue(carrierValue) === "New contract") {
+            let contractType = "";
+            if (requestRecord.getCellValue(carrierValue) === "New contract") {
+                contractType = "New contract";
+            } else if (requestRecord.getCellValue(carrierValue) === "Transferring") {
+                contractType = "Transfer, no release";
+            } else {
+                contractType = "Unknown";
+            }
+            if (agentRecord.getCellValueAsString("All Carriers").indexOf(carrierValue) === -1) {
+                if (carrierValue == 'Anthem') {newNotes = 'Requested States: ' + inputConfig.anthemStates + `\n` + newNotes}
+                contractsTable.createRecordAsync({
+                    "Carrier": [{"id": carrierID}],
+                    "Agent Name": [{"id": linkedRecordID}],
+                    "Contract Type": {"name": contractType},
+                    'Notes': newNotes
+                });
+            }
+        }
+    }
+    console.log(agentRecord.getCellValue("NPN"))
+    console.log(inputConfig.requestNPN)
+    if (agentRecord.getCellValue("NPN") !== inputConfig.requestNPN) {
+        console.log("No matching upline, no soup for you. Or contracts.");
+    } else {
+        for (let record of carrierArrayLog) {
+            let carrierID = record[0];
+            let carrierValue = record[1];
+            newContracts(carrierID, carrierValue);
+        }
+    }
+
+/* -----! SCRIPT BLOCK 3 !------- */
+/* -----! Create contract records (Carriers C-J !------- */    
+    
+    // Pull in input variables
+    let inputConfig = input.config();
+    
+    // Set record ID string variables
+    let linkedRecordID = inputConfig.linkedRecordID.toString();
+    let requestRecordID = inputConfig.requestRecordID.toString();
+    
+    // Set notes variable for new contracts, create array of carriers and IDs, pull contracts table
+    const date = new Date();
+    let newNotes = `${date.getMonth() + 1}/${date.getDate()}/${date.getFullYear()} (automation) - Contract record created from a Contracting Request (Anvil) Submission`;
+    
+    let carrierArrayLog = [
+        ["recskEFrYG0AMNpju", "Capitol Life"],
+        ["recnTNaZQv2dgnRNY", "Careington Dental"],
+        ["recrlXFYvIVM9OoSS", "CareSource"],
+        ["recYL0xWoyyJgvpOs", "Cigna HealthSpring"],
+        ["recl2wRK5wOOkeiMj", "Cigna Supplemental"],
+        ["rec55mVFhl5wcVboy", "Clever Care"],
+        ["recqTeBuydjiMrwI7", "Clover"],
+        ["recOZtLaD4NF9rI8G", "Community Health Choice"],
+        ["reczvhQE7ju2aRnnP", "Devoted Health"],
+        ["recCKpUrliSldPQ1T", "Doctors Healthcare"],
+        ["rec8Grjd17rEYIxZ3", "El Paso Health"],
+        ["rec0qlnXwOgQY3DMe", "Emblem Health"],
+        ["recgDFATvwMXxzTaN", "Essence Healthcare"],
+        ["recqdlyWmm1A6iUu4", "Eternal Health"],
+        ["reclPT9I79oHzi3Zt", "F&G"],
+        ["rec6QgBTlS7StUP6P", "Florida Blue"],
+        ["reczPgVHuqxciPSWO", "Foresters Financial"],
+        ["recV9zo7Gkjzbl8HR", "Freedom"],
+        ["rec1gmj9fH2PslTzy", "Gerber Life"],
+        ["recahte9Z84IpVO4H", "Gold Kidney"],
+        ["rec9Zt1ZmC2izM7bn", "GTL"],
+        ["recrdo6oCoyKEGfbh", "HAP"],
+        ["recjdhTtrHIpqYi3k", "HealthSun"],
+        ["recGG88z8nyENeSsp","Heartland National Life"],
+        ["rec2JnVJqLMLGy4KD", "Highmark"],
+        ["recyGbsVvBhfHOVxB", "Humana"],
+        ["recBga7U0Qf0pqxcC", "Imperial"],
+    ];
+    
+    let contractsTable = base.getTable("Contracts");
+    
+    
+    // Pull requests created today from locked view, filter down to request just created
+    let requestTable = base.getTable("Requests")
+    let requestRecord = await requestTable.selectRecordAsync(requestRecordID);
+    if (requestRecord === null) {
+        throw `No record found in Requests table with id ${requestRecordID}`
+    }
+    
+    // Get agent record
+    let agentsTable = base.getTable("Agents");
+    let agentRecord = await agentsTable.selectRecordAsync(linkedRecordID);
+    
+    function newContracts(carrierID, carrierValue) {
+        if (requestRecord.getCellValue(carrierValue) === "Transferring" || requestRecord.getCellValue(carrierValue) === "New contract") {
+            let contractType = "";
+            if (requestRecord.getCellValue(carrierValue) === "New contract") {
+                contractType = "New contract";
+            } else if (requestRecord.getCellValue(carrierValue) === "Transferring") {
+                contractType = "Transfer, no release";
+            } else {
+                contractType = "Unknown";
+            }
+            if (agentRecord.getCellValueAsString("All Carriers").indexOf(carrierValue) === -1) {
+                if (carrierValue == 'Anthem') {newNotes = 'Requested States: ' + inputConfig.anthemStates + `\n` + newNotes}
+                contractsTable.createRecordAsync({
+                    "Carrier": [{"id": carrierID}],
+                    "Agent Name": [{"id": linkedRecordID}],
+                    "Contract Type": {"name": contractType},
+                    'Notes': newNotes
+                });
+            }
+        }
+    }
+    
+    /*
+    function newContracts(carrierID, carrierValue) {
+        const requestType = requestRecord.getCellValue(carrierValue);
+    
+        if (requestType === "New contract" || requestType === "Transferring") {
+            let contractType = "";
+            if (requestType === "New contract") {
+                contractType = "New contract";
+            } else if (requestType === "Transferring") {
+                contractType = "Transfer, no release";
+            } else {
+                contractType = "Unknown";
+            }
+    
+            const resettableStatuses = [
+                "Pending: Complete Contracting Form",
+                "Expired",
+                "No longer Contracted",
+                "No longer interested",
+                "Under Other FMO"
+            ];
+    
+            // If agent does NOT already have the carrier, create a new contract
+            if (agentRecord.getCellValueAsString("All Carriers").indexOf(carrierValue) === -1) {
+                contractsTable.createRecordAsync({
+                    "Carrier": [{"id": carrierID}],
+                    "Agent Name": [{"id": linkedRecordID}],
+                    //"Contract Type": {"name": contractType},
+                    "Notes": newNotes
+                });
+            } else {
+                // Agent already has this carrier — check for resettable status
+                const existingContract = agentProfileContracts.find(
+                    c => c.getCellValue("Carrier Name") === carrierValue
+                );
+                if (existingContract) {
+                    const status = existingContract.getCellValue("Contract Status");
+                    if (resettableStatuses.includes(status)) {
+                        output.text(`Updating status of existing contract for ${carrierValue} to Agent Requested`);
+                        contractsTable.updateRecordAsync(existingContract, {
+                            "Status": "Agent Requested"
+                        });
+                    } else {
+                        output.text(`Skipping ${carrierValue} — existing contract has status '${status}'`);
+                    }
+                }
+            }
+        }
+    
+    */
+    
+    
+    console.log(agentRecord.getCellValue("NPN"))
+    console.log(inputConfig.requestNPN)
+    if (agentRecord.getCellValue("NPN") !== inputConfig.requestNPN) {
+        console.log("No matching upline, no soup for you. Or contracts.");
+    } else {
+        for (let record of carrierArrayLog) {
+            let carrierID = record[0];
+            let carrierValue = record[1];
+            newContracts(carrierID, carrierValue);
+        }
+    }
+    
+/* -----! SCRIPT BLOCK 4 !------- */
+/* -----! Create contract records (Carriers K-Z !------- */
+    
+    // Pull in input variables
+    let inputConfig = input.config();
+    
+    // Set record ID string variables
+    let linkedRecordID = inputConfig.linkedRecordID.toString();
+    let requestRecordID = inputConfig.requestRecordID.toString();
+    
+    // Set notes variable for new contracts, create array of carriers and IDs, pull contracts table
+    const date = new Date();
+    let newNotes = `${date.getMonth() + 1}/${date.getDate()}/${date.getFullYear()} (automation) - Contract record created from a Contracting Request (Anvil) Submission`;
+    
+    let carrierArrayLog = [
+        ["recBga7U0Qf0pqxcC", "Imperial"],
+        ["recoc9kYZY6Cjw4yu", "Kelsey Seybold"],
+        ["recJydE9wGTZhoemm", "Medico"],
+        ["recwfCwio59tU0UlO", "Memorial Hermann"],
+        ["recu9CXvlnWFhaRzc", "Molina"],
+        ["recFKS4Xh3FeW3kHd", "Mutual of Omaha Supplemental & PDP"],
+        ["recmtKqTY5pBrxaiO", "NCD"],
+        ["recvTNZIX2HaZMVa5", "National General"],
+        ["recGiqzW26tESXyHp", "Oceanview"],
+        ["recFauLjbxNpMguKC", "Physicians Mutual"],
+        ["recx5JZsMxsYto6nX", "Priority Health"],
+        ["rec2yKf3WmsLiLCZG", "Prominence Health Plan"],
+        ["recib6cnnaKoeYI3K", "Scan"],
+        ["recwa37FU95mGapWu", "Select Health"],
+        ["recPvaTKYMz1E7D2h", "Shared Health"],
+        ["rechoA8LBNKrhX6CQ", "Solis"],
+        ["recSXKF0oY6GL86ad","Sonder"],
+        ["recJmud2nEVvBDE7O", "Globe Life / United American Supplemental"],
+        ["recoj7BGt34zicczi", "UnitedHealthcare"],
+        ["recGZONN7bx1nxVZD","UHOne"],
+        ["rec7zgHJSnqGlmZB6", "Verda Health Plan"],
+        ["recamicB4LEUHakMg", "Wellcare"],
+        ["recZssVtnpKTMfwON", "WPS"],
+        ["recWbwomxCMU13dM7", "Zing"]
+    ];
+    
+    let contractsTable = base.getTable("Contracts");
+    
+    
+    // Pull requests created today from locked view, filter down to request just created
+    let requestTable = base.getTable("Requests")
+    let requestRecord = await requestTable.selectRecordAsync(requestRecordID);
+    
+    // Get agent record
+    let agentsTable = base.getTable("Agents");
+    let agentRecord = await agentsTable.selectRecordAsync(linkedRecordID);
+    
+    function newContracts(carrierID, carrierValue) {
+        if (requestRecord.getCellValue(carrierValue) === "Transferring" || requestRecord.getCellValue(carrierValue) === "New contract") {
+            let contractType = "";
+            if (requestRecord.getCellValue(carrierValue) === "New contract") {
+                contractType = "New contract";
+            } else if (requestRecord.getCellValue(carrierValue) === "Transferring") {
+                contractType = "Transfer, no release";
+            } else {
+                contractType = "Unknown";
+            }
+            if (agentRecord.getCellValueAsString("All Carriers").indexOf(carrierValue) === -1) {
+                contractsTable.createRecordAsync({
+                    "Carrier": [{"id": carrierID}],
+                    "Agent Name": [{"id": linkedRecordID}],
+                    //"Contract Type": {"name": contractType},
+                    'Notes': newNotes
+                });
+            }
+        }
+    }
+    console.log(agentRecord.getCellValue("NPN"))
+    console.log(inputConfig.requestNPN)
+    if (agentRecord.getCellValue("NPN") !== inputConfig.requestNPN) {
+        console.log("No matching upline, no soup for you. Or contracts.");
+    } else {
+        for (let record of carrierArrayLog) {
+            let carrierID = record[0];
+            let carrierValue = record[1];
+            newContracts(carrierID, carrierValue);
+        }
+    }
+    
