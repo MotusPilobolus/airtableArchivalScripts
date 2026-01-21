@@ -1,0 +1,35 @@
+//this code is no longer functionally active at the org it was used for
+// it is here as an example of the progress of my coding journey
+// and for reference and use in later projects
+// last updated: 3/6/2025
+// archived: 1/21/2026
+
+let cTable = base.getTable("Contracts");
+let query = await cTable.getView("Contracts Open Over 200").selectRecordsAsync({fields: ["Time Contract Has Been Open"]})
+let openSum = 0;
+for (let record of query.records) { openSum += record.getCellValue("Time Contract Has Been Open"); }
+let average = Math.floor(openSum / query.records.length)
+
+let aTable = base.getTable("Agents")
+const view = aTable.getView("Agent Count Grid")
+const queryResult = await view.selectRecordsAsync({fields: []})
+const agentCount = queryResult.records.length
+console.log(queryResult.records)
+
+let rTable = base.getTable("Requests");
+let processingRecords = await rTable.getView("MetricsView").selectRecordsAsync({fields: ["Processing Time"]})
+let processingSum = 0
+let adherenceSuccess = 0
+for (let record of processingRecords.records) { 
+    if (Number.isInteger(record.getCellValue("Processing Time"))) {
+            if ( record.getCellValue("Processing Time") < 172800 ) { adherenceSuccess++ }
+    openSum += record.getCellValue("Processing Time"); }
+}
+let averageProcessingHours = Math.floor(((openSum / processingRecords.records.length)/60/60))
+let averageProcessingMinutes = Math.floor(((openSum / processingRecords.records.length)/60%60))
+let averageProcessingTime = "".concat(averageProcessingHours,"h ",averageProcessingMinutes,"m")
+let adheranceSuccessPerc = Math.floor((adherenceSuccess / processingRecords.records.length)*100)/100
+output.set('adheranceSuccessPerc', adheranceSuccessPerc)
+output.set('averageProcessingTime', averageProcessingTime);
+output.set('average', average);
+output.set('agentCount', agentCount)
