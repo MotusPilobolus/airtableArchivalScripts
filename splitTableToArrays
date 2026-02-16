@@ -1,0 +1,27 @@
+// get Table
+let airtableTable = base.getTable("Table");
+let tableQuery = await airtableTable.selectRecordsAsync({ fields: ["Field Name"] });
+
+// Get the list of records
+let records = tableQuery.records;
+
+// Determine the size of each chunk
+let chunkSize = Math.ceil(carriers.length / 3);
+
+// Split the carriers into 3 arrays
+let tableChunk1 = records.slice(0, chunkSize);
+let tableChunk2 = records.slice(chunkSize, chunkSize * 2);
+let tableChunk3 = records.slice(chunkSize * 2);
+
+// Transform into an array of sub-arrays
+let tableArrayFirstThird = tableChunk1.map(record => [record.id, record.name]);
+let tableArraySecondThird = tableChunk2.map(record => [record.id, record.name]);
+let tableArrayLastThird = tableChunk3.map(record => [record.id, record.name]);
+
+let recordArrayFirstThirdString = JSON.stringify(tableArrayFirstThird)
+let recordArraySecondThirdString = JSON.stringify(tableArraySecondThird)
+let recordArrayLastThirdString = JSON.stringify(tableArrayLastThird)
+
+output.set("recordArrayFirstThirdString",recordArrayFirstThirdString)
+output.set("recordArraySecondThirdString",recordArraySecondThirdString)
+output.set("recordArrayLastThirdString",recordArrayLastThirdString)
