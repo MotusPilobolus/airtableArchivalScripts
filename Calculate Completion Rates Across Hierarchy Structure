@@ -1,0 +1,70 @@
+//bring in all external info and assign to variables
+let inputConfig = input.config();
+// below values are within loop - passed individually for each record in view)
+let apName = inputConfig.apName.toString(); //name of AP 
+let apCarrier = inputConfig.apCarrier.toString(); //name of Carrier passed for each record in view
+let apRecordId = inputConfig.apRecordId; // id of carrier contract record
+
+// create num variables for actionables and totals, set to 0
+let countTotal = 0;
+let vipCountTotal = 0;
+let countActionable = 0;
+let vipCountActionable = 0;
+
+// pull the full contracts table
+let contractsTable = base.getTable("Contracts");
+
+//store all contracts in "Active and Actionable Contracts" view in a variable
+// view contains all contracts in an active or pending status for agents that are not churned, etc
+//and then narrow down fields in that variable to ease processing time
+let activeAndActionableContractsView = contractsTable.getView("(Do Not Edit) Active and Actionable Contracts");
+let activeAndActionableContracts = await activeAndActionableContractsView.selectRecordsAsync({
+    fields: ["Carrier", "1 from Top (from Agent Name)", "2 from Top (from Agent Name)", "3 from Top (from Agent Name)", "VIP Agent"]
+});
+
+// all actionable contract records (nothing RTS, in transfer period, or pending carrier is processing)
+// with fields narrowed down to ease processing time
+let actionableContractsView = contractsTable.getView("(Do Not Edit) Actionable Contracts");
+let actionableContracts = await actionableContractsView.selectRecordsAsync({
+    fields: ["Carrier", "1 from Top (from Agent Name)", "2 from Top (from Agent Name)", "3 from Top (from Agent Name)", "VIP Agent"]
+});
+
+// for each contract record in "Active and Actionable Contracts" variable/view
+for (let downlineContract of activeAndActionableContracts.records) {
+    //if the AP Carrier matches the contract record carrier AND
+    // if the agent attached to the contract has the AP's name in 1, 2, or 3 from top
+    if (apCarrier == downlineContract.getCellValueAsString("Carrier") &&
+        (apName == downlineContract.getCellValueAsString("1 from Top (from Agent Name)") || apName == downlineContract.getCellValueAsString("2 from Top (from Agent Name)") || apName == downlineContract.getCellValueAsString("3 from Top (from Agent Name)") )
+        ) { 
+            // add to the total count of agents the AP has requesting this carrier
+            countTotal++
+            // console.log(countTotal)
+            // if the downline contract is noted as a VIP agent
+            if (downlineContract.getCellValueAsString("VIP Agent") == "Yes") {
+                // add to the total count of VIP agents the AP has requesting this carrier
+                vipCountTotal++
+            }
+            }
+}
+
+await contractsTable.updateRecordAsync(apRecordId, {"AP Downline - Contract Count": countTotal });
+console.log(`${apName}\'s Downline ${apCarrier} Count: ${countTotal}`)
+await contractsTable.updateRecordAsync(apRecordId, {" AP VIP Downline - Contract Count": vipCountTotal });
+console.log(`${apName}\'s VIP Downline ${apCarrier} Count: ${vipCountTotal}`)
+
+
+for (let downlineContract of actionableContracts.records) {
+    if (apCarrier == downlineContract.getCellValueAsString("Carrier") &&
+        (apName == downlineContract.getCellValueAsString("1 from Top (from Agent Name)") || apName == downlineContract.getCellValueAsString("2 from Top (from Agent Name)") || apName == downlineContract.getCellValueAsString("3 from Top (from Agent Name)") )
+        ) { 
+            countActionable++
+            if (downlineContract.getCellValueAsString("VIP Agent") == "Yes") {
+                vipCountActionable++
+            }
+            }
+}
+await contractsTable.updateRecordAsync(apRecordId, {"AP Downline - Actionable Contract Count": countActionable });
+console.log(`${apName}\'s Downline ${apCarrier} Actionable Count: ${countActionable}`)
+await contractsTable.updateRecordAsync(apRecordId, {"AP VIP Downline - Actionable Contract Count": vipCountActionable });
+console.log(`${apName}\'s VIP Downline ${apCarrier} Actionable Count: ${vipCountActionable}`)
+
