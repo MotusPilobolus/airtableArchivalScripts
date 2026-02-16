@@ -1,0 +1,306 @@
+// auth key above the line for later secret-izing
+    let authSecret = "Bearer xyzxyzxyz"
+
+// set up variables and inputs
+    // get all script inputs passed from prev. steps in automation
+    let inputConfig = input.config();
+    // set baseID for the base the current script is running in
+    let baseID = 'appXyzxyzxyz'
+    // replace hard coded IDs below with inputs from script for use in API calls to get and update agent profile and request record
+    let agentRecordID = inputConfig.linkedRecordID;
+    let requestRecordID = inputConfig.requestRecordID;
+    // empty array for patch API call of value to update agent profile if needed
+    let fieldsToUpdate = {}
+    let level = ''
+    // remove below once upgraded to web API
+    let doesCarrierContractExist;
+    let contractsTable = base.getTable("Contracts");
+    // array of carrier names and field IDs in request record to locate new/transfer status
+    let carrierArrayLog = [
+        ["recxyzzcyz", "Record Name"],
+    ];
+    // array of contract status that require a reset of Contract Status to Agent Requested
+    let resettableStatuses = [
+            "Pending: Complete Contracting Form",
+            "Expired",
+            "No longer contracted",
+            "No longer interested",
+        ];
+
+// define functions
+    // get Agent record via API
+    async function callAirtableAPI(options, baseID, tableName, recordID) {
+        try {
+            const response = await fetch(
+                `https://api.airtable.com/v0/${baseID}/${tableName}/${recordID}`, options
+                )
+            const agentRecord = await response.json();
+            return agentRecord;
+        } catch (error) {
+            console.error(error);
+        }
+    };
+
+    // set options for getAgent and getRequest functions
+    let getOptions = {
+                method: 'GET',
+                headers: {
+                accept: 'application/json',
+                authorization: authSecret,
+                },
+    };
+
+    // set options for patchAgent
+    let patchOptions = {
+                method: 'PATCH',
+                headers: {
+                accept: 'application/json',
+                authorization: authSecret
+                },
+                body: JSON.stringify(
+                    {
+                    "fields": fieldsToUpdate
+                    }
+                )
+    };
+
+    // comparison function for Request info vs Agent info
+    async function processFields(agentField, requestField) {
+        // get field values to compare
+            // get field value for agent profile
+            let agentRecordFieldValue = Object.getOwnPropertyDescriptor(agentRecord.fields, agentField)?.value;
+            // get field value for request profile
+            let requestRecordFieldValue = Object.getOwnPropertyDescriptor(requestRecord.fields, requestField)?.value;
+            console.log(`agentRecordFieldValue ${agentRecordFieldValue} and requestRecordFieldValue ${requestRecordFieldValue}`)
+        
+        // if agent field and request field have values, continue
+        if (agentRecordFieldValue !== undefined && agentRecordFieldValue !== "" && requestRecordFieldValue !== undefined && requestRecordFieldValue !== "") {
+            // if agent and request values are DIFFERENT
+            if ( agentRecordFieldValue !== requestRecordFieldValue ) {
+                // action to take if fields are not the same
+                // console.log(`Take action XYZ to update Agent record with Request `)
+            }
+        } else { 
+            // if there is a value in Request Record and no value in Agent Record, run the update
+            if (requestRecordFieldValue !== undefined) {
+                fieldsToUpdate[agentField] = requestRecordFieldValue;
+                // console.log(fieldsToUpdate)
+            }
+        }
+    }
+
+    // process contracts (create, upsert, etc.)
+    async function newContracts(carrierID, carrierValue) {
+        let log = '';
+        // log the carrier being checked
+        log += `Checking if agent has requested ${carrierValue}`
+        let requestType = requestRecord?.getCellValue(carrierValue);
+        
+        // if the carrier is being requested, continue to process
+        if (requestType === "New contract" || requestType === "Transferring") {
+            // set the contract type
+            let contractType = "";
+            if (requestType === "New contract") {
+                contractType = "New contract";
+            } else if (requestType === "Transferring") {
+                // waiting to layer in logic for "Transfer, with release"
+                contractType = "Transfer, no release";
+            }
+            log += `Agent requested ${carrierValue} contract as ${contractType}`
+            
+            // set doesCarrierContractExist to true/false 
+            // based on if the carrier contract exists on the agent profile already
+            if (agentRecord.getCellValueAsString("All Carriers").indexOf(carrierValue) === -1) {
+                doesCarrierContractExist = false
+                log += `No carrier contract record for ${carrierValue} exists on agent profile`
+            } else {
+                doesCarrierContractExist = true
+                log += `Carrier contract record for ${carrierValue} exists on agent profile, checking status`
+            }
+            
+
+            if (doesCarrierContractExist === false) {
+                if (carrierValue == 'Anthem') {
+                    newNotes = 'Requested States: ' + inputConfig.anthemStates + `\n` + newNotes
+                    }
+                if (inputConfig.requestedLevel === "Street agent  (commissions assigned to me or my entity)"){ 
+                    level = "Street Agent" 
+                    } else if ( inputConfig.requestedLevel === "Licensed Only Agent (commissions assigned to an upline)") {
+                        level = "LOA" 
+                    } else {
+                        level = "Unknown / Needs Confirmations"
+                    }
+                console.log(`Creating carrier contract record for ${carrierValue}`)
+                contractsTable.createRecordAsync({
+                    "Carrier": [{"id": carrierID}],
+                    "Agent Name": [{"id": linkedRecordID}],
+                    "Contract Type": {"name": contractType},
+                    "Notes": newNotes,
+                    "Contract Level": {"name": level}
+                });
+                console.log(`Carrier contract record for ${carrierValue} created.`)
+            } else if (doesCarrierContractExist === true) {
+                // if the Carrier Contract does exist, check for resettable statuses
+                for (let record of allContracts) {
+                    let contractID = record.id;
+                    let contractRecord = await contractsTable.selectRecordAsync(contractID)
+                    let contractStatus = contractRecord.getCellValueAsString("Contract Status")
+                    let contractCarrierName = contractRecord.getCellValueAsString("Carrier");
+                    // log += `Checking agents ${contractCarrierName} contract with status ${contractStatus}`
+                    
+                    if (carrierValue == contractCarrierName) {
+                        if (resettableStatuses.indexOf(contractStatus) !== -1) {
+                            log += `${contractCarrierName} contract has updatable Contract Status: ${contractStatus}, updating...`
+                            await contractsTable.updateRecordAsync(contractID, {
+                                "Contract Status": {"name": "Agent requested"},
+                                "Resent Link Status": {"name": "Needs Resend Action"}
+                            })
+                            log += `Updated ${contractCarrierName} contract that had status of ${contractStatus} to Agent requested`
+                            console.log(log)
+                        } else {
+                            log += `${carrierValue} contract status did not require reset. Moving to next carrier.`
+                            console.log(log)
+                        }
+                        break
+                    }
+                    console.log(log)
+                }            
+            }
+        } else {
+            log += `Agent did not request ${carrierValue}`
+            console.log(log)
+        }
+    }
+
+// call functions to retrieve Agent and Request via AT js API
+        let agentRecord = await callAirtableAPI(getOptions, baseID, 'Agents', agentRecordID); 
+        let requestRecord = await callAirtableAPI(getOptions, baseID, 'Requests', requestRecordID);
+
+// get arrays of existing contracts and requested contracts
+        let allContractRecordIds = Object.getOwnPropertyDescriptor(agentRecord.fields, "Contracting")?.value || '';
+        let contractArray = await Promise.all(
+            allContractRecordIds.map((contract) =>
+                callAirtableAPI(getOptions, baseID, 'Contracts', contract)
+            )
+        )
+        let requestCarrierList = Object.fromEntries(requestRecord.fields['Full carrier list']
+            .split(",")
+            .map(part => part.trim())
+            .filter(Boolean)
+            .map(part => {
+                const [key, value] = part.split(":").map(s => s.trim());
+                return [key, value];
+            })
+        );
+
+// for each item in requestCarrierList
+    // get the Carrier name
+    let key = Object.keys(requestCarrierList)[0];
+    console.log(`Carrier/Key: ${key}`)
+
+    // use the carrier name to get the Contract Type
+    let value = requestCarrierList[key];
+    
+    // get the record ID of the carrier from the carriers table (hard coded in this script)
+    let indexOnCarrierArrayLog = carrierArrayLog.findIndex(element => element[1] === key);
+    
+    // if index is not -1 (meaning carrier exists in the array)
+    let carrierID = carrierArrayLog[indexOnCarrierArrayLog][0];
+    console.log(carrierID);
+    
+    // find out if Carrier ID is in any of the contracts listed in the contractArray
+    let contractExists = contractArray.find(contract => contract.fields["Carrier"][0] === carrierID);
+        // set options for contractCreateCall
+        let contractCreatePushToPlatform = {
+                    body: JSON.stringify(
+                        {
+                        "carrier_name": key, 
+                        "agent_first_name": Object.getOwnPropertyDescriptor(agentRecord.fields, "First Name")?.value, 
+                        "agent_last_name": Object.getOwnPropertyDescriptor(agentRecord.fields, "Last Name")?.value, 
+                        "agent_npn": Object.getOwnPropertyDescriptor(agentRecord.fields, "NPN")?.value,
+                        }
+                    )
+        };
+    // if contract exists on profile, check for churned, etc.
+    if (contractExists) {
+        // store contract status in local scope
+        let contractStatus = contractExists.fields["Contract Status"];
+    
+        // if the current contract status does need to be reset
+        if (resettableStatuses.indexOf(contractStatus) > -1) {
+            // update contract status
+            console.log(fieldsToUpdate)
+            // let updatedContract = await callAirtableAPI(patchOptions, baseID, 'Contracts', contractExists);
+        } else if (resettableStatuses.indexOf(contractStatus) !== -1) {
+            // contract is not able to be reset. do we want to flag for auditing?
+        }
+    }
+    console.log(contractExists)
+
+// check for churned agent and flag for review
+    if (inputConfig.churnedAgent) {
+        let reqestNotes = 'AGENT IS CHURNED FROM PREV UPLINE AND NEEDS UPDATED UPLINE.'
+    }
+
+// clean up array of upload URLs from CCR
+    if (inputConfig.imageLinks) {
+    let imageArray = inputConfig.imageLinks.split(',').filter(url => url !== '');
+    console.log(`Image array: ${imageArray}`) }
+    // potential .includes checks: drivers_license, insurance_license, eo_insurance_certificate, ahip, voided_check, release
+
+
+// run function on all relevant fields
+    // NPN check - make sure we're writing fields to the agent profile that matches the request NPN
+    if (agentRecord.fields.NPN !== requestRecord.fields.NPN) {
+        console.log("Uh oh spaghetti-o's pardner, you can't be putting data where it don't belong!")
+    } else {
+        processFields("Name", "Name");
+        processFields("Nickname", "Nickname");
+        processFields("Email [main]", "Email");
+        processFields("Mobile Phone", "Phone");
+        processFields("Date of Birth", "DoB");
+        processFields("SMS Consent", "SMS Consent");
+        processFields("Home - Street", "Home_address");
+        processFields("Home - City", "City");
+        processFields("Home - Zip", "Zip");
+        processFields("Resident License #", "License_number");
+        processFields("Home - State", "State");
+        processFields("Language Preference", "Pref language");
+        processFields("Preferred pronouns", "Pref pronouns");
+        processFields("Preferred pronouns", "Pref pronouns");
+    /* if (agentRecord.getCellValue("Agency / Business Name") !== null) {
+            if ( agentRecord.getCellValueAsString("Agency / Business Name") !== inputConfig.requestBusinessName ) {
+            requestNotes = requestNotes + 'Agents Business Name is ' + agentRecord.getCellValue("Agency / Business Name") + ' and Request Business Name is ' + inputConfig.requestBusinessName + '\n';
+            }
+        } 
+        if (agentRecord.getCellValue("Took AHIP (At Start with Spark)") !== null) {
+            if ( agentRecord.getCellValueAsString("Took AHIP (At Start with Spark)") !== inputConfig.requestAHIP ) {
+            requestNotes = requestNotes + 'Agent AHIP Status is ' + agentRecord.getCellValueAsString("Took AHIP (At Start with Spark)") + ' and Request AHIP Status is ' + inputConfig.requestAHIP + '\n';
+            }
+        } else { 
+            await agentsTable.updateRecordAsync(linkedRecordID, {
+                "Took AHIP (At Start with Spark)": {name: inputConfig.requestAHIP} })
+            }
+        }
+        ) */
+       fieldsToUpdate = {};
+    } 
+
+// CYA on NPN match from Request record and Agent record
+/*    if (agentRecord.fields.NPN !== requestRecord.fields.NPN) {
+        console.log("No matching upline, no soup for you. Or contracts.");
+    } else {
+        // run function for each carrier in carrierArrayLog
+        for (let record of carrierArrayLog) {
+            let carrierID = record[0];
+            let carrierValue = record[1];
+            newContracts(carrierID, carrierValue);
+        }
+    }
+*/
+
+// set outputs
+    // output.set("linkedRecordID", linkedRecordID)
+    //output.set("agentRecordContractAttachments", agentRecord.getCellValue("Contract Attachments"))
+    output.set("agentRecord", agentRecord)
+    output.set("requestRecord", requestRecord)
